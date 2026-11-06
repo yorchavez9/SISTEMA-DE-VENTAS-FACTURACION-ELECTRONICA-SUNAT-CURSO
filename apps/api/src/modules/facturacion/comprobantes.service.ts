@@ -21,6 +21,7 @@ const DIR_ARCHIVOS = carpeta('cpe');
 
 function aLista(f: Record<string, unknown>): ComprobanteListaDto {
   const estado = f.estado as EstadoComprobante;
+  const posibles = accionesPara({ tipo_doc: String(f.tipo_doc), fecha_emision: String(f.fecha_emision), estado, api_id: f.api_id == null ? null : Number(f.api_id), simulado: Boolean(f.simulado), venta_id: null });
   return {
     id: Number(f.id),
     tipoDoc: f.tipo_doc as ComprobanteListaDto['tipoDoc'],
@@ -35,7 +36,8 @@ function aLista(f: Record<string, unknown>): ComprobanteListaDto {
     estado,
     modoEnvio: f.modo_envio as 'individual' | 'resumen',
     simulado: Boolean(f.simulado),
-    archivos: accionesPara({ tipo_doc: String(f.tipo_doc), estado, api_id: f.api_id == null ? null : Number(f.api_id), simulado: Boolean(f.simulado), venta_id: null }).filter((x): x is 'pdf' | 'xml' | 'cdr' => x === 'pdf' || x === 'xml' || x === 'cdr'),
+    archivos: posibles.filter((x): x is 'pdf' | 'xml' | 'cdr' => x === 'pdf' || x === 'xml' || x === 'cdr'),
+    accionesFila: posibles.filter((x): x is 'nota_credito' | 'nota_debito' | 'anular' => x === 'nota_credito' || x === 'nota_debito' || x === 'anular'),
     detalle: ATENCION.includes(estado) ? ((f.ultimo_error as string | null) ?? (f.sunat_descripcion as string | null) ?? null) : ((f.sunat_descripcion as string | null) ?? null),
     creadoEn: new Date(f.created_at as string).toISOString(),
   };

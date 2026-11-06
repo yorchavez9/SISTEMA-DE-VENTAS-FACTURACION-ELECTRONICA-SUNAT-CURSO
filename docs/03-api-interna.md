@@ -280,6 +280,7 @@ Las notas se crean como `comprobantes` (07/08) y siguen el mismo ciclo de emisi�
 | POST | `/resumenes` | `resumenes.enviar` [IK] | `{ fecha }`. Repite la verificación y, si está limpia, encola `enviar_resumen`. Si hay ajenas → 409 `RESUMEN_BLOQUEADO_BOLETAS_AJENAS` |
 | POST | `/resumenes/enviar-individual` | `resumenes.enviar` [IK] | `{ comprobanteIds[] }`. Respaldo: envía las boletas propias por `POST /boletas/{id}/enviar` |
 | GET | `/resumenes` · `/resumenes/:id` | `resumenes.ver` | Con `documentosApi`, la conciliación y los incidentes |
+| GET | `/resumenes/:id/xml` · `/resumenes/:id/cdr` | `resumenes.ver` | Proxy de `GET /resumenes/{api_id}/xml|cdr` de API-PRO (descarga). El DTO trae `archivos`: XML desde `enviado`, CDR con `aceptado`/`rechazado`. Se guardan en `archivos_cpe` cuando la respuesta es definitiva. Simulado → 409 `RESUMEN_SIMULADO` |
 
 El job programado ejecuta la misma lógica para cada sucursal a su `hora_resumen`.
 

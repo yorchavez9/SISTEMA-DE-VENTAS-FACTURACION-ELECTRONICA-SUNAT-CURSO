@@ -40,6 +40,16 @@ resumenesRouter.get('/resumenes/boletas', requierePermiso('resumenes.ver'), vali
   res.json(filas.map((f: Record<string, unknown>) => ({ id: Number(f.id), numero: f.numero_completo, cliente: f.cliente_razon_social, total: f.total, moneda: f.moneda })));
 });
 
+for (const que of ['xml', 'cdr'] as const) {
+  resumenesRouter.get(`/resumenes/:id/${que}`, requierePermiso('resumenes.ver'), async (req, res) => {
+    const r = await resumenes.archivo(idParam(req), que);
+    res.setHeader('Content-Type', r.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${r.nombre}"`);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(r.datos);
+  });
+}
+
 resumenesRouter.get('/resumenes/:id', requierePermiso('resumenes.ver'), async (req, res) => {
   res.json(await resumenes.obtener(idParam(req)));
 });

@@ -45,6 +45,8 @@ export interface ComprobanteListaDto {
   simulado: boolean;
   /** Archivos de API-PRO que ya se pueden ver o descargar. */
   archivos: Array<'pdf' | 'xml' | 'cdr'>;
+  /** Lo que se puede hacer desde la fila: notas y anulación ante SUNAT (mismas reglas que el detalle). */
+  accionesFila: Array<'nota_credito' | 'nota_debito' | 'anular'>;
   detalle: string | null;
   creadoEn: string;
 }

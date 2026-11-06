@@ -54,6 +54,13 @@ export function ComprobantesPage({ titulo = 'Comprobantes', tipoInicial = '', de
   const [pdf, setPdf] = useState<ComprobanteListaDto | null>(null);
   /** Comprobante cuyo mensaje (SUNAT, error o simulación) se lee en el modal del ojo. */
   const [nota, setNota] = useState<ComprobanteListaDto | null>(null);
+  /** Nota de crédito o débito, o anulación, pedidas desde el menú de la fila. */
+  const [notaFila, setNotaFila] = useState<{ id: number; tipo: '07' | '08' } | null>(null);
+  const [anulandoFila, setAnulandoFila] = useState<ComprobanteListaDto | null>(null);
+  const qcLista = useQueryClient();
+  const refrescarLista = async () => {
+    await qcLista.invalidateQueries({ queryKey: ['comprobantes'] });
+  };
   const q = useRetardo(buscar);
 
   const params = new URLSearchParams({ page: String(page), pageSize: '25' });
@@ -122,7 +129,7 @@ export function ComprobantesPage({ titulo = 'Comprobantes', tipoInicial = '', de
                   </Button>
                 ) : null,
             },
-            { titulo: '', celda: (c) => <AccionesComprobante c={c} alVer={() => setViendo(c.id)} alVerPdf={() => setPdf(c)} /> },
+            { titulo: '', celda: (c) => <AccionesComprobante c={c} alVer={() => setViendo(c.id)} alVerPdf={() => setPdf(c)} alNota={(t) => setNotaFila({ id: c.id, tipo: t })} alAnular={() => setAnulandoFila(c)} /> },
           ]}
           paginacion={data && { page: data.page, pageSize: data.pageSize, total: data.total, alCambiar: setPage }}
         />
@@ -149,6 +156,9 @@ export function ComprobantesPage({ titulo = 'Comprobantes', tipoInicial = '', de
           </div>
         </Dialogo>
       )}
+      {notaFila?.tipo === '07' && <NotaCreditoDialogo comprobanteId={notaFila.id} alCerrar={() => setNotaFila(null)} alEmitir={refrescarLista} />}
+      {notaFila?.tipo === '08' && <NotaDebitoDialogo comprobanteId={notaFila.id} alCerrar={() => setNotaFila(null)} alEmitir={refrescarLista} />}
+      {anulandoFila && <AnularDialogo comprobante={anulandoFila} alCerrar={() => setAnulandoFila(null)} alAnular={refrescarLista} />}
       {pdf && <HojaFlotante titulo={`${NOMBRE_TIPO[pdf.tipoDoc]} ${pdf.numeroCompleto ?? ''}`} pdf={`/comprobantes/${pdf.id}/pdf`} alCerrar={() => setPdf(null)} />}
     </>
   );

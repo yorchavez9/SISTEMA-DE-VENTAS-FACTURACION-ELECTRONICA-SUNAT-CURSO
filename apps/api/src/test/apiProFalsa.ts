@@ -199,6 +199,13 @@ export class ApiProFalsa {
       this.resumenes.push(r);
       return this.json(201, { estado: 'exito', datos: this.datosResumen(r) });
     }
+    const archivoResumen = ruta.match(/^\/resumenes\/(\d+)\/(xml|cdr)$/);
+    if (metodo === 'GET' && archivoResumen) {
+      const r = this.resumenes.find((x) => x.id === Number(archivoResumen[1]));
+      if (!r) return this.json(404, { estado: 'error', mensaje: 'Recurso no encontrado.' });
+      if (archivoResumen[2] === 'cdr' && r.consultas < 2) return this.json(404, { estado: 'error', mensaje: 'CDR no disponible' });
+      return new Response(`resumen-${archivoResumen[2]}:${r.id}`, { status: 200, headers: { 'content-type': archivoResumen[2] === 'xml' ? 'application/xml' : 'application/zip' } });
+    }
     const resumen = ruta.match(/^\/resumenes\/(\d+)\/estado$/);
     if (metodo === 'GET' && resumen) {
       const r = this.resumenes.find((x) => x.id === Number(resumen[1]));

@@ -1,6 +1,6 @@
 import {
-  ESTADOS_GUIA, ETIQUETA_ESTADO_GUIA, FORMATOS_PDF, guiaSchema, MODALIDADES_TRASLADO, MOTIVOS_TRASLADO,
-  type BorradorGuiaDto, type EstadoGuia, type FormatoPdf, type GuiaDetalleDto, type GuiaInput, type GuiaListaDto, type Pagina, type TipoDocTercero, type UbigeoDto,
+  ESTADOS_GUIA, ETIQUETA_ESTADO_GUIA, guiaSchema, MODALIDADES_TRASLADO, MOTIVOS_TRASLADO,
+  type BorradorGuiaDto, type EstadoGuia, type GuiaDetalleDto, type GuiaInput, type GuiaListaDto, type Pagina, type TipoDocTercero, type UbigeoDto,
 } from '@sv/shared';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,11 +16,12 @@ import { cantidad, hoyLima } from '../../lib/formato';
 import { descargar, mensajeError, pedir } from '../../lib/http';
 import { useSesion } from '../../lib/sesion';
 import { MaestrosTransporte, useConductores, useTransportistas, useVehiculos } from './Maestros';
+import { AccionesGuia } from './AccionesGuia';
+import { HojaFlotante } from '../../components/HojaFlotante';
 
 const TONO: Record<EstadoGuia, Tono> = {
   pendiente: 'neutro', enviando: 'info', por_verificar: 'aviso', en_proceso: 'info', aceptado: 'ok', rechazado: 'alerta', error_validacion: 'alerta', sin_respuesta_sunat: 'aviso',
 };
-const NOMBRE_FORMATO: Record<FormatoPdf, string> = { a4: 'A4', a5: 'A5', 'ticket-80': 'Ticket 80 mm', 'ticket-58': 'Ticket 58 mm' };
 
 function EstadoGuiaChip({ g }: { g: Pick<GuiaListaDto, 'estado' | 'simulado'> }) {
   return (
@@ -59,6 +60,7 @@ function ListaGuias() {
   const [buscar, setBuscar] = useState('');
   const [page, setPage] = useState(1);
   const [viendo, setViendo] = useState<number | null>(null);
+  const [pdf, setPdf] = useState<GuiaListaDto | null>(null);
   const [nueva, setNueva] = useState<Origen | null>(null);
   const q = useRetardo(buscar);
 
@@ -104,11 +106,12 @@ function ListaGuias() {
           { titulo: 'Destinatario', celda: (g) => g.destinatario },
           { titulo: 'Motivo', celda: (g) => g.motivo },
           { titulo: 'Estado', celda: (g) => <EstadoGuiaChip g={g} /> },
-          { titulo: '', celda: (g) => <div className={ui.acciones}><Boton chico icono={Eye} onClick={() => setViendo(g.id)}>Ver</Boton></div> },
+          { titulo: '', celda: (g) => <AccionesGuia g={g} alVer={() => setViendo(g.id)} alVerPdf={() => setPdf(g)} /> },
         ]}
         paginacion={data && { page: data.page, pageSize: data.pageSize, total: data.total, alCambiar: setPage }}
       />
       {viendo && <DetalleGuia id={viendo} alCerrar={() => setViendo(null)} />}
+      {pdf && <HojaFlotante titulo={`Guía ${pdf.numeroCompleto ?? ''}`} pdf={`/guias/${pdf.id}/pdf`} alCerrar={() => setPdf(null)} />}
       {nueva && <FormularioGuia origen={nueva} alCerrar={() => setNueva(null)} alGuardar={(id) => (setNueva(null), setViendo(id))} />}
     </div>
   );
@@ -121,7 +124,7 @@ function DetalleGuia({ id, alCerrar }: { id: number; alCerrar: () => void }) {
   const toast = useToast();
   const { puede } = useSesion();
   const { data: g } = useQuery({ queryKey: ['guia', id], queryFn: () => pedir<GuiaDetalleDto>(`/guias/${id}`), refetchInterval: 5000 });
-  const [formato, setFormato] = useState<FormatoPdf>('a4');
+  const [verPdf, setVerPdf] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [corrigiendo, setCorrigiendo] = useState(false);
 
@@ -195,8 +198,7 @@ function DetalleGuia({ id, alCerrar }: { id: number; alCerrar: () => void }) {
           <div className={ui.acciones} style={{ justifyContent: 'flex-start', alignItems: 'center' }}>
             {tiene('pdf') && (
               <>
-                <Selector value={String(formato)} onChange={(e) => setFormato(e.target.value as FormatoPdf)} aria-label="Formato del PDF" opciones={[...FORMATOS_PDF.map((f) => ({ valor: String(f), texto: NOMBRE_FORMATO[f] }))]} />
-                <Boton icono={FileText} cargando={ocupado === 'pdf'} onClick={() => void accion('pdf', () => descargar(`/guias/${id}/pdf?formato=${formato}`, { abrir: true }), 'PDF abierto')}>PDF</Boton>
+                <Boton icono={FileText} onClick={() => setVerPdf(true)}>Ver PDF</Boton>
               </>
             )}
             {tiene('xml') && <Boton icono={FileCode2} onClick={() => void accion('xml', () => descargar(`/guias/${id}/xml`), 'XML descargado')}>XML</Boton>}
@@ -205,6 +207,7 @@ function DetalleGuia({ id, alCerrar }: { id: number; alCerrar: () => void }) {
         )}
       </div>
       {corrigiendo && <FormularioGuia origen={aOrigen(g)} guia={g} alCerrar={() => setCorrigiendo(false)} alGuardar={() => (setCorrigiendo(false), void refrescar())} />}
+      {verPdf && <HojaFlotante titulo={`Guía ${g.numeroCompleto ?? ''}`} pdf={`/guias/${id}/pdf`} alCerrar={() => setVerPdf(false)} />}
     </Dialogo>
   );
 }

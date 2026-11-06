@@ -226,6 +226,9 @@ describe.skipIf(!conBd)('guía de remisión remitente (integración con API-PRO 
     const g = await db('guias').where('id', r.body.id).first();
     expect(g.estado).toBe('aceptado');
     expect(api.guias.filter((x) => x.clave === g.idempotency_key)).toHaveLength(1);
+    // En la lista, la fila ya ofrece el PDF, el XML y el CDR (menú "⋯").
+    const fila = (await s.agente.get('/api/guias?pageSize=100')).body.data.find((x: { id: number }) => x.id === r.body.id);
+    expect(fila.archivos).toEqual(['pdf', 'xml', 'cdr']);
   });
 
   it('error de datos (422): se corrige con una clave nueva y se emite', async () => {

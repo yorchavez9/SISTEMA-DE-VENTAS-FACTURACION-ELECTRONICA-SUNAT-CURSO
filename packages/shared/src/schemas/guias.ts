@@ -182,6 +182,8 @@ export interface GuiaListaDto {
   motivo: string;
   estado: EstadoGuia;
   simulado: boolean;
+  /** Archivos de API-PRO que ya se pueden ver o descargar (mismas reglas que el detalle). */
+  archivos: Array<'pdf' | 'xml' | 'cdr'>;
   sucursal: string;
 }
 

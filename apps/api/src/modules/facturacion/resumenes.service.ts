@@ -1,8 +1,13 @@
 import type { PendientesResumenDto, ResumenDto, VerificacionResumenDto } from '@sv/shared';
 import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { db } from '../../database/db.js';
 import { puedeEnviar } from '../../integrations/apiPro/guardas.js';
-import { llamarJson } from '../../integrations/apiPro/llamada.js';
+import type { RespuestaBinaria, RespuestaJson } from '../../integrations/apiPro/cliente.js';
+import { llamarJson, registrar as registrarIntento } from '../../integrations/apiPro/llamada.js';
+import { carpeta } from '../../shared/almacen.js';
+import { sha256 } from '../../shared/crypto.js';
 import { obtenerCliente } from '../../integrations/apiPro/proveedor.js';
 import { encolar, type Resultado, type Trabajo } from '../../jobs/outbox.js';
 import { aImporte, dec } from '../../shared/decimal.js';
@@ -61,6 +66,56 @@ export async function verificar(fecha: string): Promise<VerificacionResumenDto> 
   return { fecha, propias, ajenas, noEncontradas, puedeEnviar: ajenas.length === 0 && propias > 0 };
 }
 
+/** XML desde que API-PRO lo envió; CDR solo con la respuesta de SUNAT (aceptado o rechazado). */
+function archivosDe(r: { api_id: number | null; simulado: number | boolean; estado: ResumenDto['estado'] }): ResumenDto['archivos'] {
+  if (r.api_id == null || r.simulado) return [];
+  if (r.estado === 'aceptado' || r.estado === 'rechazado') return ['xml', 'cdr'];
+  return r.estado === 'enviado' ? ['xml'] : [];
+}
+
+// ---------- Archivos del resumen (proxy con caché, como los del comprobante) ----------
+
+const DIR_ARCHIVOS = carpeta('cpe');
+
+export async function archivo(id: number, que: 'xml' | 'cdr'): Promise<{ datos: Buffer; contentType: string; nombre: string }> {
+  const r = await db('resumenes').where('id', id).first();
+  if (!r) throw errores.noEncontrado('Resumen');
+  if (r.simulado) throw new ErrorApp(409, 'RESUMEN_SIMULADO', 'Los resúmenes simulados no tienen archivos de SUNAT');
+  if (!archivosDe(r).includes(que)) throw new ErrorApp(409, 'ARCHIVO_NO_DISPONIBLE', que === 'xml' ? 'El resumen aún no se envió a SUNAT' : 'El CDR está disponible cuando SUNAT responde');
+
+  const base = r.identifier ?? `resumen-${id}`;
+  const nombre = que === 'xml' ? `${base}.xml` : `R-${base}.zip`;
+  const cache = await db('archivos_cpe').where({ entidad_tipo: 'resumen', entidad_id: id, tipo: que }).first();
+  if (cache) {
+    try {
+      return { datos: await readFile(cache.ruta), contentType: cache.content_type, nombre };
+    } catch {
+      await db('archivos_cpe').where('id', cache.id).delete(); // el archivo desapareció: se vuelve a descargar
+    }
+  }
+
+  const ruta = `/resumenes/${r.api_id}/${que}`;
+  const inicio = Date.now();
+  const res = (await (await obtenerCliente()).llamar('GET', ruta, { binario: true })) as RespuestaBinaria | RespuestaJson<{ mensaje?: string }>;
+  await registrarIntento({ operacion: `resumen.${que}`, entidadTipo: 'resumen', entidadId: id }, 'GET', ruta, {}, res.status, res.tipo === 'json' ? res.cuerpo : { bytes: res.datos.length }, Date.now() - inicio, null);
+  if (res.tipo === 'json' || res.status !== 200) {
+    const mensaje = res.tipo === 'json' ? res.cuerpo?.mensaje : `HTTP ${res.status}`;
+    throw new ErrorApp(res.status === 404 ? 404 : 502, 'ARCHIVO_NO_DISPONIBLE', `API-PRO: ${mensaje ?? 'archivo no disponible'}`);
+  }
+
+  // Solo se guarda cuando la respuesta de SUNAT ya es definitiva.
+  if (r.estado === 'aceptado' || r.estado === 'rechazado') {
+    await mkdir(DIR_ARCHIVOS, { recursive: true });
+    const destino = path.join(DIR_ARCHIVOS, `resumen-${id}-${que}.bin`);
+    await writeFile(destino, res.datos);
+    await db('archivos_cpe')
+      .insert({ entidad_tipo: 'resumen', entidad_id: id, tipo: que, ruta: destino, content_type: res.contentType, sha256: sha256(res.datos.toString('base64')), bytes: res.datos.length })
+      .onConflict(['entidad_tipo', 'entidad_id', 'tipo'])
+      .merge();
+  }
+  return { datos: res.datos, contentType: res.contentType, nombre };
+}
+
 export async function obtener(id: number): Promise<ResumenDto> {
   const r = await db('resumenes as r').leftJoin('usuarios as u', 'u.id', 'r.creado_por').where('r.id', id).first('r.*', 'u.nombre as creado_por_nombre');
   if (!r) throw errores.noEncontrado('Resumen');
@@ -73,6 +128,7 @@ export async function obtener(id: number): Promise<ResumenDto> {
     estado: r.estado,
     incidente: Boolean(r.incidente),
     simulado: Boolean(r.simulado),
+    archivos: archivosDe(r),
     documentos: Number(n),
     bloqueo: r.bloqueo_detalle ?? null,
     sunatDescripcion: r.sunat_descripcion ?? null,

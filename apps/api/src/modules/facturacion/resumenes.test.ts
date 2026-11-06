@@ -113,6 +113,22 @@ describe.skipIf(!conBd)('resumen diario de boletas (integración con API-PRO sim
     expect((await s.agente.get(`/api/resumenes/${r.body.id}`)).body.estado).toBe('aceptado');
     expect(await estado(a.comprobanteId)).toBe('aceptado');
     expect(await estado(b.comprobanteId)).toBe('aceptado');
+
+    expect((await s.agente.get(`/api/resumenes/${r.body.id}`)).body.archivos).toEqual(['xml', 'cdr']);
+    const apiId = (await db('resumenes').where('id', r.body.id).first()).api_id;
+    const xml = await s.agente.get(`/api/resumenes/${r.body.id}/xml`).buffer(true).parse((res, fin) => {
+      const partes: Buffer[] = [];
+      res.on('data', (p: Buffer) => partes.push(p));
+      res.on('end', () => fin(null, Buffer.concat(partes)));
+    });
+    expect(xml.status).toBe(200);
+    expect(xml.headers['content-disposition']).toContain(`${r.body.identifier}.xml`);
+    expect((xml.body as Buffer).toString()).toBe(`resumen-xml:${apiId}`);
+    const cdr = await s.agente.get(`/api/resumenes/${r.body.id}/cdr`);
+    expect(cdr.status).toBe(200);
+    expect(cdr.headers['content-disposition']).toContain(`R-${r.body.identifier}.zip`);
+    const guardados = await db('archivos_cpe').where({ entidad_tipo: 'resumen', entidad_id: r.body.id }).count({ n: '*' });
+    expect(Number((guardados[0] as { n: number }).n)).toBe(2);
   });
 
   it('si hay boletas pendientes de otro sistema, NO envía el RC; el respaldo envía las propias una por una', async () => {
@@ -166,7 +182,8 @@ describe.skipIf(!conBd)('resumen diario de boletas (integración con API-PRO sim
     const antes = api.llamadas.length;
     const r = await post('/api/resumenes', { fecha: fechaLima() }, null);
     expect(r.status).toBe(201);
-    expect(r.body).toMatchObject({ estado: 'aceptado', simulado: true });
+    expect(r.body).toMatchObject({ estado: 'aceptado', simulado: true, archivos: [] });
+    expect((await s.agente.get(`/api/resumenes/${r.body.id}/xml`)).body.codigo).toBe('RESUMEN_SIMULADO');
     expect(api.llamadas.length).toBe(antes);
     expect((await db('comprobantes').where('venta_id', r1.body.venta.id).first('estado')).estado).toBe('aceptado');
     await db('empresa').update({ modo_emision: 'real' });

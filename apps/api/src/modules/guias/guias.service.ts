@@ -151,6 +151,9 @@ const aLista = (g: Record<string, unknown>): GuiaListaDto => ({
   motivo: MOTIVOS_TRASLADO[g.cod_traslado as MotivoTraslado] ?? String(g.cod_traslado),
   estado: g.estado as EstadoGuia,
   simulado: Boolean(g.simulado),
+  archivos: accionesPara({ estado: g.estado as EstadoGuia, api_id: g.api_id == null ? null : Number(g.api_id), simulado: Boolean(g.simulado) } as Pick<FilaGuia, 'estado' | 'api_id' | 'simulado'>).filter(
+    (x): x is 'pdf' | 'xml' | 'cdr' => x === 'pdf' || x === 'xml' || x === 'cdr',
+  ),
   sucursal: String(g.sucursal_nombre ?? ''),
 });
 

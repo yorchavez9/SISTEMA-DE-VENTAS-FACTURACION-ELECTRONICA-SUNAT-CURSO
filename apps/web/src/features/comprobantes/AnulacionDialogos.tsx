@@ -7,7 +7,7 @@ import { dinero } from '../../lib/formato';
 import { mensajeError, pedir } from '../../lib/http';
 
 /** Anulación ante SUNAT: comunicación de baja (facturas y notas) o resumen de anulación (boletas). */
-export function AnularDialogo({ comprobante, alCerrar, alAnular }: { comprobante: ComprobanteDetalleDto; alCerrar: () => void; alAnular: () => Promise<void> }) {
+export function AnularDialogo({ comprobante, alCerrar, alAnular }: { comprobante: Pick<ComprobanteDetalleDto, 'id' | 'numeroCompleto'>; alCerrar: () => void; alAnular: () => Promise<void> }) {
   const toast = useToast();
   const { data: v } = useQuery({ queryKey: ['validar-anulacion', comprobante.id], queryFn: () => pedir<ValidacionAnulacionDto>('/anulaciones/validar', { cuerpo: { comprobanteIds: [comprobante.id] } }) });
   const [motivo, setMotivo] = useState('');

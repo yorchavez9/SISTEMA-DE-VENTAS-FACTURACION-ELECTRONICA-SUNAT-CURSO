@@ -1,19 +1,34 @@
 import type { ComprobanteListaDto } from '@sv/shared';
-import { Eye, FileArchive, FileCode2, FileDown, FileText, MoreHorizontal } from 'lucide-react';
+import { Ban, Eye, FileArchive, FileCode2, FileDown, FileMinus2, FilePlus2, FileText, MoreHorizontal } from 'lucide-react';
 import { formatoGuardado } from '../../components/HojaFlotante';
 import { useToast } from '../../components/ui';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { descargar, mensajeError } from '../../lib/http';
+import { useSesion } from '../../lib/sesion';
 
 const NOMBRE_TIPO: Record<string, string> = { '01': 'Factura', '03': 'Boleta', '07': 'Nota de crédito', '08': 'Nota de débito' };
 
 /**
- * Menú "⋯" de cada comprobante, como el de ferretería: ver el detalle, ver el PDF y descargar
- * PDF, XML y CDR. Los archivos solo existen cuando el comprobante ya está en API-PRO.
+ * Menú "⋯" de cada comprobante, como el de ferretería: ver el detalle y el PDF, descargar PDF, XML
+ * y CDR, emitir notas y, al final y en rojo, anular. Las boletas se anulan con un resumen diario de
+ * anulación; las facturas y las notas, con una comunicación de baja.
  */
-export function AccionesComprobante({ c, alVer, alVerPdf }: { c: ComprobanteListaDto; alVer: () => void; alVerPdf: () => void }) {
+export function AccionesComprobante({
+  c, alVer, alVerPdf, alNota, alAnular,
+}: {
+  c: ComprobanteListaDto;
+  alVer: () => void;
+  alVerPdf: () => void;
+  alNota: (tipo: '07' | '08') => void;
+  alAnular: () => void;
+}) {
   const toast = useToast();
+  const { puede } = useSesion();
+  const notas = puede('notas.crear');
+  const nc = notas && c.accionesFila.includes('nota_credito');
+  const nd = notas && c.accionesFila.includes('nota_debito');
+  const anular = puede('comprobantes.anular') && c.accionesFila.includes('anular');
   const nombre = `${NOMBRE_TIPO[c.tipoDoc] ?? 'Comprobante'} ${c.numeroCompleto ?? `${c.serie}-…`}`;
   const hay = (a: 'pdf' | 'xml' | 'cdr') => c.archivos.includes(a);
   const bajar = async (a: 'pdf' | 'xml' | 'cdr') => {
@@ -48,6 +63,25 @@ export function AccionesComprobante({ c, alVer, alVerPdf }: { c: ComprobanteList
         <DropdownMenuItem disabled={!hay('cdr')} onSelect={() => void bajar('cdr')}>
           <FileArchive /> Descargar CDR
         </DropdownMenuItem>
+        {(nc || nd) && <DropdownMenuSeparator />}
+        {nc && (
+          <DropdownMenuItem onSelect={() => alNota('07')}>
+            <FileMinus2 /> Nota de crédito
+          </DropdownMenuItem>
+        )}
+        {nd && (
+          <DropdownMenuItem onSelect={() => alNota('08')}>
+            <FilePlus2 /> Nota de débito
+          </DropdownMenuItem>
+        )}
+        {anular && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={alAnular}>
+              <Ban /> {c.tipoDoc === '03' ? 'Anular (resumen diario)' : 'Anular (comunicación de baja)'}
+            </DropdownMenuItem>
+          </>
+        )}
         {!hay('pdf') && (
           <DropdownMenuLabel className="max-w-56 text-xs font-normal text-muted-foreground">
             {c.simulado ? 'Simulado: no se envió a SUNAT, así que no tiene PDF, XML ni CDR.' : 'Los archivos estarán disponibles cuando API-PRO registre el comprobante.'}

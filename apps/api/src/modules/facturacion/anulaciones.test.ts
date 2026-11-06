@@ -143,6 +143,9 @@ describe.skipIf(!conBd)('anulaciones: comunicación de baja y resumen de anulaci
   it('boleta: resumen de anulación con el id interno de API-PRO', async () => {
     const id = await vendida('03');
     const c = await comp(id);
+    // En la lista, la fila ofrece notas y la anulación (que para boletas va por resumen).
+    const fila = (await s.admin!.agente.get('/api/comprobantes?pageSize=100')).body.data.find((x: { id: number }) => x.id === id);
+    expect(fila.accionesFila).toEqual(['nota_credito', 'nota_debito', 'anular']);
     const r = await post('admin', '/api/anulaciones', { comprobanteIds: [id], motivo: 'Boleta emitida por error' });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(r.body.mecanismo).toBe('RC');
@@ -150,6 +153,9 @@ describe.skipIf(!conBd)('anulaciones: comunicación de baja y resumen de anulaci
     const envio = api.llamadas.filter((l) => l.metodo === 'POST' && l.ruta === '/resumenes').at(-1)!;
     expect(envio.cuerpo).toEqual({ fecha_resumen: c.fecha_emision, anular: [{ id: Number(c.api_id), motivo: 'Boleta emitida por error' }] });
     expect((await comp(id)).estado).toBe('anulado');
+    // Ya anulada, la fila no ofrece notas ni otra anulación.
+    const anulada = (await s.admin!.agente.get('/api/comprobantes?pageSize=100')).body.data.find((x: { id: number }) => x.id === id);
+    expect(anulada.accionesFila).toEqual([]);
     // El resumen de anulación no aparece en el listado del resumen diario de envío.
     expect((await s.admin!.agente.get('/api/resumenes')).body.every((x: { tipo: string }) => x.tipo === 'envio')).toBe(true);
   });

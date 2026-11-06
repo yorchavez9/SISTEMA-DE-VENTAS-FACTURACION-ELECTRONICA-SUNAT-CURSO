@@ -30,6 +30,8 @@ export interface ResumenDto {
   estado: 'verificando' | 'bloqueado' | 'enviado' | 'aceptado' | 'rechazado' | 'error';
   incidente: boolean;
   simulado: boolean;
+  /** Archivos de API-PRO disponibles: XML una vez enviado; CDR con la respuesta de SUNAT. */
+  archivos: Array<'xml' | 'cdr'>;
   documentos: number;
   bloqueo: VerificacionResumenDto | null;
   sunatDescripcion: string | null;

@@ -1,11 +1,13 @@
 import type { PendientesResumenDto, ResumenDto, VerificacionResumenDto } from '@sv/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Send, ShieldCheck } from 'lucide-react';
+import { Eye, Send, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Boton, Chip, Dialogo, Encabezado, Franja, Tabla, ui, useToast } from '../../components/ui';
 import { dinero, fechaHora } from '../../lib/formato';
 import { ErrorHttp, mensajeError, pedir } from '../../lib/http';
 import { useSesion } from '../../lib/sesion';
+import { Button } from '@/components/ui/button';
+import { AccionesResumen } from './AccionesResumen';
 
 const ESTADO: Record<ResumenDto['estado'], { texto: string; tono: 'ok' | 'info' | 'aviso' | 'alerta' | 'neutro' }> = {
   verificando: { texto: 'Verificando', tono: 'info' },
@@ -16,6 +18,9 @@ const ESTADO: Record<ResumenDto['estado'], { texto: string; tono: 'ok' | 'info' 
   error: { texto: 'Con error', tono: 'aviso' },
 };
 
+/** Mensaje del resumen: boletas ajenas que lo bloquearon, respuesta de SUNAT o último error. */
+const detalleDe = (r: ResumenDto) => (r.bloqueo ? `${r.bloqueo.ajenas.length} boleta(s) de otro sistema` : (r.sunatDescripcion ?? r.ultimoError ?? ''));
+
 export function ResumenesPage() {
   const { puede } = useSesion();
   const qc = useQueryClient();
@@ -24,6 +29,8 @@ export function ResumenesPage() {
   const { data: historial = [] } = useQuery({ queryKey: ['resumenes'], queryFn: () => pedir<ResumenDto[]>('/resumenes'), refetchInterval: 15_000 });
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [verificacion, setVerificacion] = useState<VerificacionResumenDto | null>(null);
+  /** Resumen cuyo mensaje de SUNAT (o bloqueo) se lee en el modal del ojo. */
+  const [nota, setNota] = useState<ResumenDto | null>(null);
   const enviar = puede('resumenes.enviar');
 
   const refrescar = async () => {
@@ -101,11 +108,29 @@ export function ResumenesPage() {
             { titulo: 'Resumen', celda: (r) => <><span className="font-id">{r.identifier ?? `#${r.id}`}</span><span className={ui.sub}>{r.tipo === 'envio' ? 'Envío' : 'Anulación'} · fecha {r.fechaResumen}{r.simulado ? ' · simulado' : ''}</span></> },
             { titulo: 'Boletas', celda: (r) => r.documentos, alinear: 'derecha' },
             { titulo: 'Estado', celda: (r) => <><Chip tono={ESTADO[r.estado].tono}>{ESTADO[r.estado].texto}</Chip>{r.incidente && <span className={ui.sub}><Chip tono="alerta">Incluyó boletas ajenas</Chip></span>}</> },
-            { titulo: 'Detalle', celda: (r) => <span className={ui.sub}>{r.bloqueo ? `${r.bloqueo.ajenas.length} boleta(s) de otro sistema` : (r.sunatDescripcion ?? r.ultimoError ?? '')}</span> },
+            {
+              titulo: 'Detalle',
+              fija: true,
+              celda: (r) =>
+                detalleDe(r) ? (
+                  <Button variant="ghost" size="icon-sm" className="text-primary" aria-label={`Ver detalle de ${r.identifier ?? `resumen ${r.id}`}`} title="Ver detalle" onClick={() => setNota(r)}>
+                    <Eye />
+                  </Button>
+                ) : null,
+            },
             { titulo: 'Creado', celda: (r) => <>{fechaHora(r.creadoEn)}<span className={ui.sub}>{r.creadoPor ?? 'Automático'}</span></> },
+            { titulo: '', celda: (r) => <AccionesResumen r={r} /> },
           ]}
         />
       </div>
+      {nota && (
+        <Dialogo titulo={`Detalle · ${nota.identifier ?? `Resumen ${nota.id}`}`} abierto chico alCerrar={() => setNota(null)} pie={<Boton onClick={() => setNota(null)}>Cerrar</Boton>}>
+          <div className={ui.pila}>
+            <Chip tono={ESTADO[nota.estado].tono}>{ESTADO[nota.estado].texto}</Chip>
+            <p className="m-0 text-sm leading-relaxed whitespace-pre-line">{detalleDe(nota)}</p>
+          </div>
+        </Dialogo>
+      )}
       {verificacion && <VerificacionDialogo v={verificacion} alCerrar={() => setVerificacion(null)} alEnviar={() => void enviarResumen(verificacion.fecha)} alCambio={refrescar} />}
     </>
   );
